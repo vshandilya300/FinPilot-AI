@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: identity-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finpilot_wallet}
+    username: ${POSTGRES_USER:finpilot}
+    password: ${POSTGRES_PASSWORD}
+  flyway:
+    enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+server:
+  port: 8080
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: finpilot-identity
+    lifetime: ${JWT_LIFETIME:15m}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+logging:
+  level:
+    com.finpilot.identity: INFO

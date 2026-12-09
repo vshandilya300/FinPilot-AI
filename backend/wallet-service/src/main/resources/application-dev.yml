@@ -1,0 +1,6 @@
+spring:
+  flyway:
+    init-sqls: "SET finpilot.seed_demo_users = 'on'"
+logging:
+  level:
+    org.flywaydb: INFO

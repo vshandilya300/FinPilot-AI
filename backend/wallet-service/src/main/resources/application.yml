@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: wallet-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finpilot_wallet}
+    username: ${POSTGRES_USER:finpilot}
+    password: ${POSTGRES_PASSWORD}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    init-sqls: "SET finpilot.seed_demo_users = 'off'"
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 500ms
+      timeout: 1s
+server:
+  port: 8081
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: ${JWT_ISSUER:finpilot-identity}
+  kafka:
+    transfer-events-topic: ${TRANSFER_EVENTS_TOPIC:finpilot.transfer-events.v1}
+    payment-events-topic: ${PAYMENT_EVENTS_TOPIC:finpilot.payment-events.v1}
+    topic-provisioning:
+      enabled: ${KAFKA_TOPIC_PROVISIONING_ENABLED:true}
+  outbox:
+    publisher:
+      enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
+      fixed-delay: ${OUTBOX_PUBLISHER_FIXED_DELAY:1000}
+      batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:50}
+      send-timeout: ${OUTBOX_PUBLISHER_SEND_TIMEOUT:5s}
+      retry-base-delay: ${OUTBOX_RETRY_BASE_DELAY:5s}
+      retry-max-delay: ${OUTBOX_RETRY_MAX_DELAY:15m}
+      max-attempts: ${OUTBOX_MAX_ATTEMPTS:12}
+  cache:
+    redis:
+      enabled: ${WALLET_ID_CACHE_ENABLED:true}
+      ttl: ${WALLET_ID_CACHE_TTL:5m}
+  payments:
+    simulator:
+      funding-outcome: ${SIMULATED_FUNDING_OUTCOME:success}
+      payout-outcome: ${SIMULATED_PAYOUT_OUTCOME:success}
+      delay: ${SIMULATED_PAYMENT_DELAY:250ms}
+  reconciliation:
+    fixed-delay: ${RECONCILIATION_FIXED_DELAY:900000}
+    stuck-after: ${RECONCILIATION_STUCK_AFTER:30m}
+management:
+  health:
+    redis:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+logging:
+  level:
+    com.finpilot.wallet: INFO
+    org.springframework.web: INFO
