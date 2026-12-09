@@ -1,0 +1,10 @@
+#root { min-height: 100vh; }
+.auth-grid {
+  background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, black, transparent 90%);
+}
+.auth-glow { background: radial-gradient(ellipse at center, rgb(58 169 132 / 0.2), transparent 65%); }
+.balance-glow { background: radial-gradient(circle, rgb(129 214 158 / 0.2), transparent 68%); }
+.app-nav { scrollbar-width: thin; scrollbar-color: #cad8ce transparent; }
+.app-nav a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgb(75 142 104 / 0.35); outline-offset: 2px; }
