@@ -46,6 +46,8 @@ export interface TransactionFilters { cursor?: string; status?: string; directio
 export interface SavedRecipient { id: string; recipientWalletId: string; alias: string; createdAt: string }
 export interface NotificationItem { id: string; title: string; message: string; transferId: string | null; createdAt: string; readAt: string | null }
 export interface NotificationList { items: NotificationItem[]; unreadCount: number }
+export interface KnowledgeCitation { reference: string; documentId: string; chunkId: string; title: string; sourceUrl: string; chunkIndex: number }
+export interface AiChatResponse { answer: string; disclaimer: string; citations: KnowledgeCitation[] }
 
 export class ApiError extends Error {
   readonly status: number;
@@ -77,6 +79,9 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
 export const api = {
   login: (credentials: LoginRequest) => request<AuthTokenResponse>("/api/auth/login", { method: "POST", body: JSON.stringify(credentials) }),
   register: (details: RegisterRequest) => request<UserResponse>("/api/auth/register", { method: "POST", body: JSON.stringify(details) }),
+  chat: (token: string, message: string) => request<AiChatResponse>("/api/ai/chat", {
+    method: "POST", body: JSON.stringify({ message }), signal: AbortSignal.timeout(180_000),
+  }, token),
   getWallet: (token: string) => request<WalletResponse>("/api/wallet", {}, token),
   createWallet: (token: string, currency: string) => request<WalletResponse>("/api/wallet", { method: "POST", body: JSON.stringify({ currency }) }, token),
   getRecentTransfers: (token: string) => request<TransferHistoryItem[]>("/api/transfers", {}, token),
