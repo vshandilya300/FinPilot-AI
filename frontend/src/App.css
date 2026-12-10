@@ -8,3 +8,9 @@
 .balance-glow { background: radial-gradient(circle, rgb(129 214 158 / 0.2), transparent 68%); }
 .app-nav { scrollbar-width: thin; scrollbar-color: #cad8ce transparent; }
 .app-nav a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgb(75 142 104 / 0.35); outline-offset: 2px; }
+.copilot-scroll { scrollbar-width: thin; scrollbar-color: #d3ddd5 transparent; }
+.copilot-dot { display: inline-block; width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: #68a67a; animation: copilot-pulse 1s ease-in-out infinite; }
+.copilot-dot-delay { animation-delay: 0.15s; }
+.copilot-dot-late { animation-delay: 0.3s; }
+@keyframes copilot-pulse { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .copilot-dot { animation: none; } }

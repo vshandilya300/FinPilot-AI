@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+BASE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MAVEN_VERSION=3.9.11
+MAVEN_HOME_DIR="${MAVEN_USER_HOME:-${HOME}/.m2}/wrapper/dists/apache-maven-${MAVEN_VERSION}"
+MAVEN_BIN="${MAVEN_HOME_DIR}/apache-maven-${MAVEN_VERSION}/bin/mvn"
+
+if [ ! -x "$MAVEN_BIN" ]; then
+    mkdir -p "$MAVEN_HOME_DIR"
+    ARCHIVE="${MAVEN_HOME_DIR}-bin.tar.gz"
+    curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" -o "$ARCHIVE"
+    tar -xzf "$ARCHIVE" -C "$MAVEN_HOME_DIR"
+    rm -f "$ARCHIVE"
+fi
+
+exec "$MAVEN_BIN" -f "$BASE_DIR/pom.xml" "$@"

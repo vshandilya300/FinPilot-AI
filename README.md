@@ -49,9 +49,11 @@ FinPilot AI is a full-stack wallet and personal finance demo. It combines a resp
    docker compose ps
    ```
 
-Compose binds published ports to `127.0.0.1`. The app profile starts PostgreSQL, Redis, Kafka, both Spring services, and the frontend. To start only the infrastructure services, omit `--profile app`.
+Compose binds published ports to `127.0.0.1`. The app profile starts PostgreSQL, Redis, Kafka, the identity, wallet, and AI services, and the frontend. To start only the infrastructure services, omit `--profile app`.
 
 Stop the containers with `docker compose --profile app down`. The command keeps the database volumes. Do not commit `.env`; it is ignored by Git.
+
+To build the full stack and run a clean smoke test with temporary credentials, ports, containers, and data volumes, run `./scripts/docker-smoke-test.sh`. It verifies container health, frontend proxy routing, registration/login, and wallet creation/read, then removes its isolated Compose project and volumes.
 
 ## Run services separately
 
@@ -60,6 +62,7 @@ To run the frontend through Vite, start PostgreSQL, Redis, and Kafka with Docker
 ```bash
 ./backend/wallet-service/mvnw spring-boot:run
 ./backend/identity-service/mvnw spring-boot:run
+./backend/ai-service/mvnw spring-boot:run
 ```
 
 In another terminal:
@@ -79,10 +82,21 @@ Vite serves the app at `http://localhost:5173` and proxies identity requests to 
 | Frontend | 5173 | React application |
 | Identity service | 8080 | `POST /api/auth/register`, `POST /api/auth/login` |
 | Wallet service | 8081 | `/api/wallet`, `/api/transfers`, `/api/v1/*` |
+| AI service | 8082 | `POST /api/ai/chat` |
 
-Wallet endpoints require a valid bearer token. The wallet owner is derived from the token subject. OpenAPI documentation is available from each service at `/v3/api-docs`; Swagger UI is available at `/swagger-ui.html`.
+Wallet and AI endpoints require a valid bearer token. The wallet owner is derived from the token subject. OpenAPI documentation is available from the identity and wallet services at `/v3/api-docs`; Swagger UI is available at `/swagger-ui.html`.
 
 The wallet API includes transaction history and export, analytics, spending categories, budgets, insights, notifications, saved recipients, savings goals, simulated funding and withdrawals, and wallet funds. See [docs/wallet-api.md](docs/wallet-api.md) and [docs/identity-auth.md](docs/identity-auth.md) for endpoint details.
+
+The AI Copilot is available at `/copilot` after sign-in. It sends questions to the AI service with the same bearer token issued by the identity service; conversations are held only in page memory and are not persisted. The default local provider is Ollama (`qwen2.5:1.5b`) and requires no cloud API key. For Docker Compose, Ollama remains on the Fedora host and the AI service reaches it through `host.docker.internal`; the Compose port is not published. Local RAG embeddings use `nomic-embed-text`, while vectors are padded to the existing pgvector width without changing applied migrations. The Copilot displays RAG source links and supports read-only categorized-spend summaries, category breakdowns, and recent transfers. The model receives only aggregate totals or a short redacted transaction list and cannot issue SQL or initiate payments.
+
+Keep the existing `.env` private and unchanged if desired. Copy `.env.ollama.example` to `.env.ollama`, then start with `docker compose --env-file .env --env-file .env.ollama --profile app up -d --build`. The optional overlay selects Ollama, blanks the unused OpenAI key for the AI container, and enables one-time knowledge indexing. See `docs/ai-service.md` for local model, network, and stop commands.
+
+See [docs/ai-service.md](docs/ai-service.md) for request format, provider configuration, and safety boundaries.
+
+For the RAG knowledge corpus, pgvector migration, and opt-in document ingestion, see [docs/rag-ingestion.md](docs/rag-ingestion.md).
+
+For the 25-case AI evaluation set, security checks, live evaluation harness, and request metrics, see [docs/ai-evaluation.md](docs/ai-evaluation.md).
 
 ## Architecture and data
 

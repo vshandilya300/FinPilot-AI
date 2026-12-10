@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: ai-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finpilot_wallet}
+    username: ${POSTGRES_USER:finpilot}
+    password: ${POSTGRES_PASSWORD:}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    table: ai_flyway_schema_history
+    baseline-on-migrate: true
+    baseline-version: 0
+  ai:
+    model:
+      chat: ${SPRING_AI_MODEL_CHAT:${AI_PROVIDER:disabled}}
+      embedding: ${SPRING_AI_MODEL_EMBEDDING:${AI_EMBEDDING_PROVIDER:${AI_PROVIDER:disabled}}}
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+        store: false
+        n: 1
+        max-tokens: ${AI_MAX_TOKENS:400}
+        parallel-tool-calls: false
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+        dimensions: 1536
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      init:
+        timeout: ${OLLAMA_INIT_TIMEOUT:5m}
+      chat:
+        model: ${OLLAMA_MODEL:qwen2.5:1.5b}
+        keep-alive: ${OLLAMA_KEEP_ALIVE:30s}
+        options:
+          num-ctx: ${OLLAMA_NUM_CTX:2048}
+          num-predict: ${OLLAMA_NUM_PREDICT:256}
+          temperature: 0.3
+      embedding:
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+          keep-alive: ${OLLAMA_KEEP_ALIVE:30s}
+server:
+  port: 8082
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: ${JWT_ISSUER:finpilot-identity}
+  wallet:
+    base-url: ${WALLET_SERVICE_URL:http://localhost:8081}
+  ai:
+    provider: ${AI_PROVIDER:disabled}
+    input-cost-per-million-usd: ${AI_INPUT_COST_PER_MILLION_USD:0}
+    output-cost-per-million-usd: ${AI_OUTPUT_COST_PER_MILLION_USD:0}
+  rag:
+    ingest-on-startup: ${RAG_INGEST_ON_STARTUP:false}
+    embedding-profile: ${RAG_EMBEDDING_PROFILE:${AI_PROVIDER:disabled}:${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}}
+    top-k: ${RAG_TOP_K:4}
+    minimum-similarity: ${RAG_MINIMUM_SIMILARITY:0.28}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+logging:
+  level:
+    com.finpilot.ai: INFO
+    org.springframework.web: INFO
