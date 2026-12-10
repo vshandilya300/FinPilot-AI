@@ -30,7 +30,7 @@ class ChatClientAiProviderTest {
         String answer = provider.complete("How do I start an emergency fund?", List.of(evidence));
 
         assertThat(answer).isEqualTo("Save a small amount regularly [S1].");
-        verify(prompt).system(contains("Answer only from the supplied retrieved evidence"));
+        verify(prompt).system(contains("Answer general questions only"));
         verify(prompt).user(contains("[S1] title: Emergency savings"));
         verify(prompt).user(contains("How do I start an emergency fund?"));
     }
@@ -53,6 +53,6 @@ class ChatClientAiProviderTest {
         assertThat(answer).contains("125.00 USD");
         verify(prompt).user(contains("available balance 125.00 USD"));
         verify(prompt).user(contains("What is my balance?"));
-        verify(prompt).system(contains("trusted numeric results"));
+        verify(prompt).system(contains("trusted backend facts provided"));
     }
 }
