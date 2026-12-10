@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { ApiError, api } from "./api/client";
+import { ApiError, api, type AiChatResponse } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { RequireAuth } from "./auth/RequireAuth";
 import "./App.css";
@@ -100,7 +100,7 @@ function RegisterPage() {
   </section></AuthLayout>;
 }
 
-type DashboardSection = "overview" | "analytics" | "transactions" | "wallet" | "budgets" | "goals";
+type DashboardSection = "overview" | "analytics" | "transactions" | "wallet" | "budgets" | "goals" | "copilot";
 const dashboardNavigation: Array<{ id: DashboardSection; label: string; path: string }> = [
   { id: "overview", label: "Overview", path: "/dashboard" },
   { id: "analytics", label: "Analytics", path: "/analytics" },
@@ -108,6 +108,7 @@ const dashboardNavigation: Array<{ id: DashboardSection; label: string; path: st
   { id: "wallet", label: "Wallet", path: "/wallet" },
   { id: "budgets", label: "Budgets", path: "/budgets" },
   { id: "goals", label: "Goals", path: "/goals" },
+  { id: "copilot", label: "Copilot", path: "/copilot" },
 ];
 
 function NavigationIcon({ section }: { section: DashboardSection }) {
@@ -117,7 +118,8 @@ function NavigationIcon({ section }: { section: DashboardSection }) {
   if (section === "transactions") return <svg {...common}><path d="M4 8h15l-3-3m4 11H5l3 3" /></svg>;
   if (section === "wallet") return <svg {...common}><path d="M4 6.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13" /><path d="M3.5 9h16.5m-4 4h4" /><circle cx="16" cy="13" r=".4" fill="currentColor" /></svg>;
   if (section === "budgets") return <svg {...common}><path d="M5 9a3 3 0 0 1 3-3h7a4 4 0 0 1 4 4v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-1H4a2 2 0 0 1 0-4h1V9Z" /><path d="M19 11h1.5a1.5 1.5 0 0 1 0 3H19M9 9h.01M14 9h.01M11.5 13c.7.8 1.8.8 2.5 0" /></svg>;
-  return <svg {...common}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="2" /></svg>;
+  if (section === "goals") return <svg {...common}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="2" /></svg>;
+  return <svg {...common}><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-2 2v-6.5A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" /></svg>;
 }
 
 function DashboardPage({ section = "overview" }: { section?: DashboardSection }) {
@@ -401,7 +403,7 @@ function DashboardPage({ section = "overview" }: { section?: DashboardSection })
             </div>
           </div>
         </div>
-        <nav aria-label="Main navigation" className="app-nav mt-4 grid grid-cols-3 gap-2 border-t border-[#e8eee9] pt-4 text-center sm:mt-5 sm:gap-3 sm:pt-5">
+        <nav aria-label="Main navigation" className="app-nav mt-4 grid grid-cols-3 gap-2 border-t border-[#e8eee9] pt-4 text-center sm:mt-5 sm:gap-3 sm:pt-5 md:grid-cols-7">
           {dashboardNavigation.map((item) => <Link key={item.id} to={item.path} aria-current={section === item.id ? "page" : undefined} className={`flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm transition ${section === item.id ? "bg-[#eaf3ec] font-semibold text-[#173d2d]" : "text-[#66756c] hover:bg-[#f5f8f5] hover:text-[#18221d]"}`}><NavigationIcon section={item.id} /><span>{item.label}</span></Link>)}
         </nav>
       </div>
@@ -593,6 +595,120 @@ interface TransferAttempt {
   idempotencyKey: string;
 }
 
+type CopilotMessage = { id: string; role: "user" | "assistant"; text: string; citations?: AiChatResponse["citations"] };
+
+const copilotPrompts = [
+  "How much did I spend this month?",
+  "Break down my spending by category.",
+  "Show my recent transfers.",
+  "What is my current balance?",
+  "Am I on track with my budgets this month?",
+  "What is a good way to start an emergency fund?",
+];
+
+function CopilotPage() {
+  const { token } = useAuth();
+  const [messages, setMessages] = useState<CopilotMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy]);
+
+  async function sendMessage(message: string) {
+    const value = message.trim();
+    if (!token || !value || busy) return;
+    setError(""); setBusy(true); setDraft("");
+    setMessages((current) => [...current, { id: crypto.randomUUID(), role: "user", text: value }]);
+    try {
+      const response = await api.chat(token, value);
+      setMessages((current) => [...current, {
+        id: crypto.randomUUID(), role: "assistant", text: response.answer, citations: response.citations ?? [],
+      }]);
+    } catch (cause) {
+      setDraft(value);
+      setError(cause instanceof DOMException && cause.name === "TimeoutError"
+        ? "Copilot is taking longer than expected. Please try again."
+        : cause instanceof Error ? cause.message : "Copilot could not answer right now. Please try again.");
+    } finally { setBusy(false); }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void sendMessage(draft);
+  }
+
+  return <main className="min-h-screen bg-[#f4f6f3] text-[#18221d]">
+    <header className="bg-[#f4f6f3] px-5 pt-5 sm:px-8">
+      <div className="nav-shell mx-auto max-w-7xl rounded-[26px] border border-[#dce5de] bg-white px-4 py-4 shadow-[0_14px_38px_rgba(25,55,37,0.07)] sm:px-5 sm:py-5">
+        <div className="flex items-center justify-between gap-4"><Brand /><span className="rounded-full bg-[#eef4ef] px-3 py-1.5 text-xs font-medium text-[#607168]">Personal account</span></div>
+        <nav aria-label="Main navigation" className="app-nav mt-4 grid grid-cols-3 gap-2 border-t border-[#e8eee9] pt-4 text-center sm:mt-5 sm:gap-3 sm:pt-5 md:grid-cols-7">
+          {dashboardNavigation.map((item) => <Link key={item.id} to={item.path} aria-current={item.id === "copilot" ? "page" : undefined} className={`flex min-h-[68px] flex-col items-center justify-center gap-2 rounded-2xl px-2 py-2 text-xs transition sm:text-sm ${item.id === "copilot" ? "bg-[#eaf3ec] font-semibold text-[#173d2d]" : "text-[#66756c] hover:bg-[#f5f8f5] hover:text-[#18221d]"}`}><NavigationIcon section={item.id} /><span>{item.label}</span></Link>)}
+        </nav>
+      </div>
+    </header>
+
+    <div className="mx-auto max-w-5xl px-5 pb-12 pt-8 sm:px-8 sm:pt-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div><p className="text-sm font-medium text-[#738078]">Your financial guide</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#16221b] sm:text-4xl">FinPilot Copilot</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-[#738078]">Ask general money questions or get a concise view of your categorized spending and recent transfers.</p></div>
+        {messages.length > 0 && <button type="button" onClick={() => { setMessages([]); setError(""); }} className="rounded-xl border border-[#dce4dd] bg-white px-4 py-2.5 text-sm font-semibold text-[#46564c] hover:bg-[#f8faf8]">New conversation</button>}
+      </div>
+
+      <section aria-label="Copilot conversation" className="overflow-hidden rounded-3xl border border-[#dfe7e0] bg-white shadow-sm">
+        <div className="flex items-center gap-3 border-b border-[#edf0ed] px-5 py-4 sm:px-7">
+          <div className="grid size-10 place-items-center rounded-2xl bg-[#eaf3ec] text-[#276144]"><NavigationIcon section="copilot" /></div>
+          <div><h2 className="text-sm font-semibold">Money, made clearer</h2><p className="mt-0.5 text-xs text-[#839087]">Grounded answers with sources where available</p></div>
+          <span className="ml-auto flex items-center gap-2 text-xs text-[#6c7b71]"><span className="size-2 rounded-full bg-[#58a574]" />Private session</span>
+        </div>
+
+        <div className="copilot-scroll h-[min(58vh,560px)] min-h-[360px] overflow-y-auto px-4 py-5 sm:px-7 sm:py-7" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Conversation messages">
+          {messages.length === 0 ? <div className="mx-auto flex min-h-[310px] max-w-2xl flex-col justify-center">
+            <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eaf3ec] text-[#276144]"><NavigationIcon section="copilot" /></div>
+            <h3 className="mt-5 text-center text-xl font-semibold tracking-tight">What would you like to understand?</h3>
+            <p className="mx-auto mt-2 max-w-lg text-center text-sm leading-6 text-[#758178]">Copilot can explain general financial topics, summarize this month's categorized spending, compare categories, or show your latest transfers.</p>
+            <div className="mt-6 grid gap-2 sm:grid-cols-2">
+              {copilotPrompts.map((prompt) => <button key={prompt} type="button" onClick={() => void sendMessage(prompt)} disabled={busy} className="group rounded-2xl border border-[#e5ebe6] bg-[#fbfcfb] px-4 py-3 text-left text-sm leading-5 text-[#47564d] transition hover:border-[#b9d2c1] hover:bg-[#f3f8f4] disabled:opacity-50"><span>{prompt}</span><span aria-hidden="true" className="float-right pl-2 text-[#6b9a79] transition group-hover:translate-x-1">→</span></button>)}
+            </div>
+          </div> : <div className="mx-auto max-w-2xl space-y-5">
+            {messages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div className={`max-w-[92%] rounded-2xl px-4 py-3.5 sm:max-w-[85%] sm:px-5 ${message.role === "user" ? "rounded-br-md bg-[#173d2d] text-white" : "rounded-bl-md bg-[#f3f6f3] text-[#29372f]"}`}>
+                <p className="whitespace-pre-wrap text-sm leading-6">{message.text}</p>
+                {message.citations && message.citations.length > 0 && <div className="mt-4 border-t border-[#dfe7e0] pt-3"><p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6d7d72]">Sources</p><ul className="mt-2 space-y-2">{message.citations.map((citation) => {
+                  const sourceUrl = safeCitationUrl(citation.sourceUrl);
+                  return <li key={citation.chunkId} className="flex gap-2 text-xs leading-5 text-[#65746a]"><span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 font-semibold text-[#397452]">[{citation.reference}]</span>{sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="underline decoration-[#adc7b4] underline-offset-2 hover:text-[#1d5d3d]">{citation.title}<span className="ml-1" aria-hidden="true">↗</span></a> : <span>{citation.title} · source link unavailable</span>}</li>;
+                })}</ul></div>}
+              </div>
+            </div>)}
+            {busy && <div className="flex justify-start"><div className="rounded-2xl rounded-bl-md bg-[#f3f6f3] px-5 py-4 text-sm text-[#68786e]" role="status"><span className="mr-2 inline-flex gap-1 align-middle"><span className="copilot-dot" /><span className="copilot-dot copilot-dot-delay" /><span className="copilot-dot copilot-dot-late" /></span>Copilot is thinking…</div></div>}
+            <div ref={bottomRef} />
+          </div>}
+        </div>
+
+        <div className="border-t border-[#edf0ed] bg-[#fcfdfc] px-4 py-4 sm:px-7 sm:py-5">
+          {error && <p role="alert" className="mx-auto mb-3 max-w-2xl rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+          <form onSubmit={submit} className="mx-auto max-w-2xl">
+            <label htmlFor="copilot-message" className="sr-only">Your question</label>
+            <div className="flex items-end gap-2 rounded-2xl border border-[#dce5de] bg-white p-2 shadow-sm transition focus-within:border-[#8fb89c] focus-within:ring-4 focus-within:ring-[#4b8e68]/10">
+              <textarea id="copilot-message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={2000} rows={2} placeholder="Ask a question about money…" disabled={busy} className="max-h-36 min-h-12 flex-1 resize-y bg-transparent px-3 py-2 text-sm leading-5 text-[#26352c] outline-none placeholder:text-[#9aa59d] disabled:opacity-60" />
+              <button type="submit" disabled={busy || !draft.trim()} aria-label="Send message" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#1b553e] text-white transition hover:bg-[#226b4d] disabled:cursor-not-allowed disabled:bg-[#c9d5cd]"><svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 14-7-4 14-3.5-6.5L5 12Z" /><path d="m11.5 12.5 4-4" /></svg></button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px] leading-5 text-[#8a968e]"><span>Enter sends · Shift+Enter adds a line</span><span>{draft.length}/2,000</span></div>
+          </form>
+          <p className="mx-auto mt-3 max-w-2xl text-center text-[11px] leading-5 text-[#87938b]">Informational only; not financial, investment, tax, or legal advice. Avoid sharing passwords, card numbers, or account credentials. Account answers use selected read-only summaries and may exclude uncategorized activity.</p>
+        </div>
+      </section>
+    </div>
+  </main>;
+}
+
+function safeCitationUrl(value: string) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch { return null; }
+}
+
 function SendTransferPage() {
   const { token } = useAuth();
   const navigate = useNavigate();
@@ -699,7 +815,7 @@ function SendTransferPage() {
 
   const returnToDashboard = () => navigate("/dashboard", { replace: true });
   return <main className="min-h-screen bg-[#f4f6f3] text-[#18221d]">
-    <header className="bg-[#f4f6f3] px-5 pt-5 sm:px-8"><div className="nav-shell mx-auto max-w-7xl rounded-[26px] border border-[#dce5de] bg-white px-4 py-4 text-[#18221d] shadow-[0_14px_38px_rgba(25,55,37,0.07)] sm:px-5 sm:py-5"><div className="flex items-center justify-between"><Brand /><Link to="/wallet" className="rounded-full bg-[#eef4ef] px-3 py-1.5 text-xs font-medium text-[#607168] hover:bg-[#e3eee5]">← Back to wallet</Link></div><nav aria-label="Main navigation" className="app-nav mt-4 grid grid-cols-3 gap-2 border-t border-[#e8eee9] pt-4 text-center sm:mt-5 sm:gap-3 sm:pt-5">{dashboardNavigation.map((item) => <Link key={item.id} to={item.path} className="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm text-[#66756c] transition hover:bg-[#f5f8f5] hover:text-[#18221d]"><NavigationIcon section={item.id} /><span>{item.label}</span></Link>)}</nav></div></header>
+    <header className="bg-[#f4f6f3] px-5 pt-5 sm:px-8"><div className="nav-shell mx-auto max-w-7xl rounded-[26px] border border-[#dce5de] bg-white px-4 py-4 text-[#18221d] shadow-[0_14px_38px_rgba(25,55,37,0.07)] sm:px-5 sm:py-5"><div className="flex items-center justify-between"><Brand /><Link to="/wallet" className="rounded-full bg-[#eef4ef] px-3 py-1.5 text-xs font-medium text-[#607168] hover:bg-[#e3eee5]">← Back to wallet</Link></div><nav aria-label="Main navigation" className="app-nav mt-4 grid grid-cols-3 gap-2 border-t border-[#e8eee9] pt-4 text-center sm:mt-5 sm:gap-3 sm:pt-5 md:grid-cols-7">{dashboardNavigation.map((item) => <Link key={item.id} to={item.path} className="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm text-[#66756c] transition hover:bg-[#f5f8f5] hover:text-[#18221d]"><NavigationIcon section={item.id} /><span>{item.label}</span></Link>)}</nav></div></header>
     <div className="mx-auto max-w-6xl px-5 pb-16 pt-9 sm:px-8 sm:pt-12">
       <p className="text-sm font-medium text-[#738078]">Wallet transfer</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#16221b] sm:text-4xl">Send money</h1>
       <p className="mt-2 max-w-xl text-sm leading-6 text-[#738078]">Send simulated funds to another FinPilot wallet. You’ll review every detail before it is submitted.</p>
@@ -805,6 +921,7 @@ export default function App() {
       <Route path="/wallet" element={<DashboardPage section="wallet" />} />
       <Route path="/budgets" element={<DashboardPage section="budgets" />} />
       <Route path="/goals" element={<DashboardPage section="goals" />} />
+      <Route path="/copilot" element={<CopilotPage />} />
       <Route path="/transfer" element={<SendTransferPage />} />
     </Route>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
